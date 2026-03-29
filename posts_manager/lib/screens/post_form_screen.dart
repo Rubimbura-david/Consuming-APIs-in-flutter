@@ -3,7 +3,7 @@ import '../services/api_service.dart';
 import '../models/post.dart';
 
 class PostFormScreen extends StatefulWidget {
-  final Post? post; // If post is provided, we're editing
+  final Post? post;
 
   PostFormScreen({this.post});
 
@@ -21,7 +21,6 @@ class _PostFormScreenState extends State<PostFormScreen> {
   @override
   void initState() {
     super.initState();
-    // Initialize controllers with existing data if editing
     _titleController = TextEditingController(text: widget.post?.title ?? '');
     _bodyController = TextEditingController(text: widget.post?.body ?? '');
     _userIdController = TextEditingController(
@@ -38,60 +37,52 @@ class _PostFormScreenState extends State<PostFormScreen> {
   }
 
   Future<void> _savePost() async {
-    if (_formKey.currentState!.validate()) {
-      setState(() {
-        _isLoading = true;
-      });
+    if (!_formKey.currentState!.validate()) return;
 
-      try {
-        Post post = Post(
-          id: widget.post?.id, // null if creating new
-          title: _titleController.text,
-          body: _bodyController.text,
-          userId: int.parse(_userIdController.text),
-        );
+    setState(() {
+      _isLoading = true;
+    });
 
-        if (widget.post == null) {
-          // Creating new post
-          await ApiService.createPost(post);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Post created successfully!')),
-          );
-        } else {
-          // Updating existing post
-          await ApiService.updatePost(post);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Post updated successfully!')),
-          );
-        }
+    try {
+      final userId = int.tryParse(_userIdController.text) ?? 1;
 
-        Navigator.pop(context, true); // Return true to indicate success
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      } finally {
-        if (mounted) {
-          setState(() {
-            _isLoading = false;
-          });
-        }
+      final post = Post(
+        id: widget.post?.id,
+        title: _titleController.text.trim(),
+        body: _bodyController.text.trim(),
+        userId: userId,
+      );
+
+      Post savedPost;
+      if (widget.post == null) {
+        // Creating new post
+        savedPost = await ApiService.createPost(post);
+      } else {
+        // Updating existing post
+        savedPost = await ApiService.updatePost(post);
       }
+
+      Navigator.pop(context, savedPost);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+      );
+      setState(() {
+        _isLoading = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isEditing = widget.post != null;
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.post == null ? 'Create Post' : 'Edit Post'),
-      ),
+      appBar: AppBar(title: Text(isEditing ? 'Edit Post' : 'Create Post')),
       body: _isLoading
           ? Center(child: CircularProgressIndicator())
-          : Padding(
+          : SingleChildScrollView(
               padding: EdgeInsets.all(16.0),
               child: Form(
                 key: _formKey,
@@ -105,7 +96,7 @@ class _PostFormScreenState extends State<PostFormScreen> {
                         prefixIcon: Icon(Icons.title),
                       ),
                       validator: (value) {
-                        if (value == null || value.isEmpty) {
+                        if (value == null || value.trim().isEmpty) {
                           return 'Please enter a title';
                         }
                         return null;
@@ -122,7 +113,7 @@ class _PostFormScreenState extends State<PostFormScreen> {
                       ),
                       maxLines: 5,
                       validator: (value) {
-                        if (value == null || value.isEmpty) {
+                        if (value == null || value.trim().isEmpty) {
                           return 'Please enter content';
                         }
                         return null;
@@ -138,10 +129,10 @@ class _PostFormScreenState extends State<PostFormScreen> {
                       ),
                       keyboardType: TextInputType.number,
                       validator: (value) {
-                        if (value == null || value.isEmpty) {
+                        if (value == null || value.trim().isEmpty) {
                           return 'Please enter user ID';
                         }
-                        if (int.tryParse(value) == null) {
+                        if (int.tryParse(value.trim()) == null) {
                           return 'Please enter a valid number';
                         }
                         return null;
@@ -153,8 +144,13 @@ class _PostFormScreenState extends State<PostFormScreen> {
                       height: 50,
                       child: ElevatedButton(
                         onPressed: _savePost,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isEditing
+                              ? Colors.orange
+                              : Colors.blue,
+                        ),
                         child: Text(
-                          widget.post == null ? 'Create Post' : 'Update Post',
+                          isEditing ? 'Update Post' : 'Create Post',
                           style: TextStyle(fontSize: 16),
                         ),
                       ),
